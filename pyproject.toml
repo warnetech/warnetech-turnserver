@@ -103,3 +103,10 @@ exclude_lines = [
     "if __name__ == .__main__.:",
     "if TYPE_CHECKING:",
 ]
+
+[tool.codeflash]
+# All paths are relative to this pyproject.toml's directory.
+module-root = "src"
+tests-root = "tests"
+ignore-paths = ["dist", "**/node_modules", "**/__tests__"]
+formatter-cmds = ["disabled"]
