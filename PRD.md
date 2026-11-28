@@ -1,8 +1,9 @@
 # Warnetech TURN Server - Product Requirements Document
 
-**Status:** Research Phase Complete → Ready for Phase 1 Definition  
-**Date:** 2026-11-26  
+**Status:** Research Validated → Phase 1 Sprint 1 Ready  
+**Date:** 2026-11-28 (Updated)  
 **Author:** warnetech team  
+**Research:** See RESEARCH_SYNTHESIS.md for competitive validation, Python async ceiling, relay scaling limits  
 
 ---
 
@@ -64,11 +65,12 @@
 | **Twilio/Vonage** | SaaS | Managed relay | No ops burden | $$, vendor lock-in, overkill for private deployments |
 | **LiveKit** | TypeScript/Go | Managed SFU | WebRTC expertise, turnkey | SaaS costs, can't self-host easily |
 
-**Warnetech gap:** A Python/TypeScript TURN server that is:
-- Simple and cloud-native (12-factor app principles)
-- Observable (Prometheus metrics, structured logs)
-- Manageable (REST API, Helm charts, CLI tools)
-- Developer-friendly (easy to deploy, easy to operate)
+**Warnetech positioning (validated by research):**
+- **Target buyer:** WebRTC platforms (livepeer, daily.co, 100ms), ISPs, telcos needing white-label TURN
+- **Proof point:** <15ms p50 latency + <$50K/month TCO for 10K concurrent relays
+- **Pricing:** Cloudflare parity ($0.05/GB) or undercut 20%; vs Twilio ($0.40–$0.80/GB)
+- **Differentiation from coturn:** Modern observability (Prometheus/tracing), dynamic credential framework, GeoIP relay allocation, built-in rate limiting & abuse detection
+- **Implementation validated:** Python asyncio + uvloop handles 10K–100K connections/host; FastAPI control plane decoupled from UDP data plane via HAProxy
 
 ---
 
@@ -252,20 +254,20 @@
 
 ## Technical Approach
 
-### Language & Stack
-- **Core:** Python 3.11+ (asyncio)
-- **Framework:** FastAPI (HTTP API, OpenTelemetry-ready)
+### Language & Stack (Research-Validated)
+- **Control Plane:** FastAPI + Uvicorn (4 workers, 2–4 vCPU) handles 36K req/s baseline
+- **Data Plane:** asyncio UDP with uvloop (2–4x faster than standard asyncio); raw socket I/O
+- **Front:** HAProxy for TLS termination + relay distribution
 - **Storage:** SQLite (Phase 1) → PostgreSQL (Phase 2)
 - **Cache:** Redis (Phase 2+)
-- **CLI:** Click or Typer
+- **Scaling ceiling:** Single host: 25K–50K relays; multi-host: 4–5 relay hosts + 1 control plane
 - **Deployment:** Docker + Helm
 
-### Why Python?
-1. Fast to prototype and iterate
-2. Strong async story (asyncio)
-3. Excellent libraries (pydantic, starlette, redis-py)
-4. Ops teams are familiar with it
-5. Easy to extend with custom logic
+### Architecture Rationale
+- **asyncio + uvloop:** Handles Python's sweet spot (10K–100K concurrent connections) without GIL ceiling
+- **Decoupled control/data planes:** Control = scalable req/s; data = raw UDP passthrough (ChannelData framing, 4B overhead vs 20B+ STUN)
+- **HAProxy front:** TLS offload + distribution; enables relay IP transparency to backend pool
+- **Per-host tuning:** `ulimit -n 1000000`, SO_REUSEADDR, kernel buffer = 26MB
 
 ### Key Libraries
 - **stun/turn protocol:** pystun3 or build minimal TURN stack
